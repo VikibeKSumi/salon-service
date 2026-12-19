@@ -13,6 +13,7 @@ Salon-Service is a salon service provider with an AI assistant to help you with 
 - **Frontend-backend interaction**:
 - **Authentication**:
 
+
 ## Tool stack
 - Python
 - LangChain
@@ -48,7 +49,7 @@ Salon-Service is a salon service provider with an AI assistant to help you with 
 
 ## Roadmap
 - Owner side endpoints 
-- Integrate with frontend over the api.
+- Integrate with frontend over the api
 - Locust load testing
 - Unit testing
 - Booking reminder
