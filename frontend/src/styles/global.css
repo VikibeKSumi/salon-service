@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme {
+  --color-tile: #dcede4;      /* mint wall tiles: page background */
+  --color-mirror: #f7fbf8;    /* mirror white: raised surfaces */
+  --color-bottle: #16423a;    /* bottle green: headings, buttons */
+  --color-ink: #1f2b27;       /* body text */
+  --color-chrome: #5f6f69;    /* secondary text */
+  --color-grout: #b3cbbf;     /* lines and borders */
+  --color-brass: #a8741f;     /* prices only */
+
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-body: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif;
+}
+
+html {
+  background: var(--color-tile);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  -webkit-text-size-adjust: 100%;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-brass);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* the one orchestrated moment: the chat in the hero plays in once */
+@media (prefers-reduced-motion: no-preference) {
+  .chat-line {
+    opacity: 0;
+    transform: translateY(6px);
+    animation: chat-in 0.35s ease-out forwards;
+  }
+  .chat-line:nth-child(1) { animation-delay: 0.2s; }
+  .chat-line:nth-child(2) { animation-delay: 0.9s; }
+  .chat-line:nth-child(3) { animation-delay: 1.7s; }
+  .chat-line:nth-child(4) { animation-delay: 2.3s; }
+}
+
+@keyframes chat-in {
+  to { opacity: 1; transform: none; }
+}

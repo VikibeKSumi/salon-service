@@ -1,0 +1,160 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { salon } from "../data/salon";
+import { getServices, getHours } from "../lib/api";
+
+const [services, hours] = await Promise.all([getServices(), getHours()]);
+
+const chat = [
+	{ from: "you", text: "Haircut tomorrow evening?" },
+	{ from: "bot", text: "Tomorrow I have 4:00, 4:30 and 5:15 pm free. Which one suits you?" },
+	{ from: "you", text: "4:30" },
+	{ from: "bot", text: "Booked: Haircut, tomorrow at 4:30 pm, ₹500. Need to change it? Just tell me here." },
+];
+
+const steps = [
+	{ title: "Message the assistant", text: "Say what you need and when, like “beard trim on Saturday morning”." },
+	{ title: "Pick a free time", text: "It replies with the open slots for that day, so there’s no back and forth." },
+	{ title: "You’re booked", text: "The service, time and price arrive in the chat. Change or cancel the same way." },
+];
+---
+
+<Layout
+	title={`${salon.name}: book by chat`}
+	description={`${salon.name} is a sample salon website. Book a haircut, shave or facial by chatting on Telegram.`}
+>
+	<p class="bg-bottle px-4 py-2 text-center text-sm text-mirror">
+		This is a sample site by{" "}
+		<a class="font-bold underline underline-offset-2" href="https://hornbillbytes.vikibesumi3010.workers.dev">Hornbill Bytes</a>.{" "}
+		{salon.name} isn’t a real salon, but the booking assistant really works.
+	</p>
+
+	<header class="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
+		<a href="/" class="font-display text-2xl font-extrabold tracking-tight text-bottle">{salon.name}</a>
+		<a href={salon.botUrl} class="text-sm font-bold text-bottle underline underline-offset-4">{salon.botHandle}</a>
+	</header>
+
+	<main>
+		<!-- hero: the wall of tiles behind, the booking chat in front -->
+		<section class="tiles border-y border-grout">
+			<div class="mx-auto grid max-w-6xl items-center gap-12 px-5 py-16 sm:px-8 md:grid-cols-[1.1fr_1fr] md:py-24">
+				<div>
+					<h1 class="font-display text-5xl leading-[1.02] font-extrabold tracking-tight text-bottle sm:text-6xl lg:text-7xl">
+						Book your appointment by chat.
+					</h1>
+					<p class="mt-6 max-w-[34ch] text-lg leading-relaxed">
+						Message our booking assistant on Telegram. It checks the free times, books you in, and can move or
+						cancel it later, at any hour.
+					</p>
+					<div class="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
+						<a
+							href={salon.botUrl}
+							class="rounded-full bg-bottle px-7 py-3.5 text-base font-bold text-mirror transition-colors hover:bg-ink"
+						>
+							Book on Telegram
+						</a>
+						<span class="text-sm text-chrome">or search {salon.botHandle}</span>
+					</div>
+				</div>
+
+				<figure class="mx-auto w-full max-w-sm rounded-[28px] border border-grout bg-mirror p-4 shadow-[0_18px_40px_-24px_rgb(22_66_58/0.45)]">
+					<figcaption class="flex items-center gap-3 border-b border-grout px-2 pb-3">
+						<span class="grid size-9 place-items-center rounded-full bg-tile font-display font-extrabold text-bottle" aria-hidden="true">K</span>
+						<span>
+							<span class="block text-sm font-bold">{salon.name} assistant</span>
+							<span class="block text-xs text-chrome">replies in a few seconds</span>
+						</span>
+					</figcaption>
+					<ol class="flex flex-col gap-2.5 px-1 pt-4 pb-1" aria-label="Example booking conversation">
+						{chat.map((line) => (
+							<li
+								class:list={[
+									"chat-line max-w-[85%] rounded-2xl px-4 py-2.5 text-[15px] leading-snug",
+									line.from === "you"
+										? "self-end rounded-br-md bg-bottle text-mirror"
+										: "self-start rounded-bl-md bg-tile text-ink",
+								]}
+							>
+								<span class="sr-only">{line.from === "you" ? "You:" : "Assistant:"}</span>
+								{line.text}
+							</li>
+						))}
+					</ol>
+				</figure>
+			</div>
+		</section>
+
+		<!-- services: a price board, like the one on the salon wall -->
+		<section class="mx-auto max-w-6xl px-5 py-20 sm:px-8" aria-labelledby="services-title">
+			<h2 id="services-title" class="font-display text-3xl font-extrabold tracking-tight text-bottle sm:text-4xl">
+				Services and prices
+			</h2>
+			<ul class="mt-10 grid gap-x-16 md:grid-cols-2">
+				{services.map((s) => (
+					<li class="flex items-baseline gap-3 border-b border-grout py-4">
+						<span class="text-lg font-bold">{s.name}</span>
+						<span class="text-sm text-chrome">{s.duration_min} min</span>
+						<span class="flex-1 translate-y-[-4px] border-b border-dotted border-grout" aria-hidden="true"></span>
+						<span class="font-display text-xl font-extrabold text-brass">₹{s.price.toLocaleString("en-IN")}</span>
+					</li>
+				))}
+			</ul>
+		</section>
+
+		<!-- steps: a real sequence, so numbered -->
+		<section class="bg-mirror" aria-labelledby="how-title">
+			<div class="mx-auto max-w-6xl px-5 py-20 sm:px-8">
+				<h2 id="how-title" class="font-display text-3xl font-extrabold tracking-tight text-bottle sm:text-4xl">
+					How booking works
+				</h2>
+				<ol class="mt-10 grid gap-10 md:grid-cols-3">
+					{steps.map((step, i) => (
+						<li>
+							<span class="font-display text-5xl font-extrabold text-grout" aria-hidden="true">{i + 1}</span>
+							<h3 class="mt-2 text-lg font-bold">{step.title}</h3>
+							<p class="mt-2 max-w-[36ch] leading-relaxed text-chrome">{step.text}</p>
+						</li>
+					))}
+				</ol>
+				<p class="mt-12 max-w-[60ch] leading-relaxed">
+					Rather talk to a person? Ask the assistant for staff and it hands the chat over to us.
+				</p>
+			</div>
+		</section>
+
+		<section class="mx-auto max-w-6xl px-5 py-20 sm:px-8" aria-labelledby="hours-title">
+			<h2 id="hours-title" class="font-display text-3xl font-extrabold tracking-tight text-bottle sm:text-4xl">
+				Opening hours
+			</h2>
+			<dl class="mt-10 max-w-md">
+				{hours.map((h) => (
+					<div class="flex justify-between border-b border-grout py-4">
+						<dt class="font-bold">{h.days}</dt>
+						<dd class:list={[h.time === "Closed" ? "text-chrome" : ""]}>{h.time}</dd>
+					</div>
+				))}
+			</dl>
+			<p class="mt-6 max-w-[52ch] leading-relaxed text-chrome">
+				We close on a few holidays each year. The assistant knows the dates and won’t offer them.
+			</p>
+		</section>
+	</main>
+
+	<footer class="border-t border-grout">
+		<div class="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-10 text-sm text-chrome sm:flex-row sm:justify-between sm:px-8">
+			<p><span class="font-bold text-ink">{salon.name}</span>, {salon.address}</p>
+			<p>A sample site by Hornbill Bytes. Not a real business.</p>
+		</div>
+	</footer>
+</Layout>
+
+<style>
+	/* mint wall tiles, drawn with two line grids */
+	.tiles {
+		background-color: var(--color-tile);
+		background-image:
+			linear-gradient(to right, rgb(179 203 191 / 0.55) 1px, transparent 1px),
+			linear-gradient(to bottom, rgb(179 203 191 / 0.55) 1px, transparent 1px);
+		background-size: 44px 44px;
+	}
+</style>
