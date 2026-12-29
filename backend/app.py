@@ -35,7 +35,8 @@ async def lifespan(app: FastAPI):
     app.state.llm_model_name = config.LLM_MODEL_NAME
     # client connections
     app.state.redis = redis.from_url(app.state.redis_url, decode_responses=True)
-    app.state.pool = ConnectionPool(app.state.postgres_url, min_size=1, max_size=5, open=True)
+    # check= tests each connection before handing it out; Neon closes idle ones, which caused random 500s
+    app.state.pool = ConnectionPool(app.state.postgres_url, min_size=1, max_size=5, open=True, check=ConnectionPool.check_connection)
     app.state.llm = ChatOpenAI(api_key=os.getenv("OPENAI_API_KEY"), model=app.state.llm_model_name)
     # inits
     app.state.postgres_repo = PostgresRepository(pool=app.state.pool)
