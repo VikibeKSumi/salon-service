@@ -14,6 +14,7 @@ from capability_services.repository.postgres_repository import PostgresRepositor
 from routes.telegram_route import telegram_router
 from routes.auth_route import auth_router
 from routes.owner_route import owner_router
+from routes.public_route import public_router
 from config.config import config
 from agent.workflow import SalonAgent
 
@@ -74,6 +75,7 @@ app.add_middleware(
 app.include_router(telegram_router)
 app.include_router(auth_router)
 app.include_router(owner_router)
+app.include_router(public_router)
 @app.get("/")
 def home():
     return {
