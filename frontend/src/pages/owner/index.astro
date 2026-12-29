@@ -9,6 +9,7 @@ const tabs = [
 	{ id: "holidays", label: "Holidays" },
 	{ id: "hours", label: "Opening hours" },
 	{ id: "customers", label: "Customers" },
+	{ id: "handoffs", label: "Handoffs" },
 ];
 ---
 
@@ -90,8 +91,8 @@ const tabs = [
 
 <script>
 	import {
-		cancelBooking, getBookings, getCustomers, getHolidays, getHours, getServices,
-		getToken, logout, NotLoggedIn, type OwnerBooking,
+		cancelBooking, closeHandoff, getBookings, getCustomers, getHandoffs, getHolidays, getHours, getServices,
+		getToken, logout, NotLoggedIn, type Handoff, type OwnerBooking,
 	} from "../../lib/owner";
 
 	if (!getToken()) location.replace("/owner/login");
@@ -173,6 +174,26 @@ const tabs = [
 		return btn;
 	}
 
+	function closeButton(h: Handoff): Node | string {
+		if (h.status !== "open") return "";
+		const btn = document.createElement("button");
+		btn.textContent = "Close";
+		btn.className = "rounded-lg border border-grout px-2.5 py-1 font-bold text-bottle hover:bg-tile disabled:opacity-60";
+		btn.setAttribute("aria-label", `Close handoff ${h.id}`);
+		btn.addEventListener("click", async () => {
+			if (!confirm(`Close ${h.customer_name ?? "this customer"}'s request? The bot will start replying to them again.`)) return;
+			btn.disabled = true;
+			try {
+				if (!(await closeHandoff(h.id))) alert("This request is already closed.");
+			} catch (e) {
+				if (e instanceof NotLoggedIn) return location.replace("/owner/login");
+				alert("Couldn't close. Check the backend is running, then try again.");
+			}
+			show("handoffs");
+		});
+		return btn;
+	}
+
 	const TABS: Record<string, () => Promise<void>> = {
 		appointments: async () =>
 			renderTable(
@@ -237,6 +258,20 @@ const tabs = [
 				],
 				await getCustomers(),
 				"customer",
+			),
+
+		handoffs: async () =>
+			renderTable(
+				[
+					{ label: "#", cell: (h) => String(h.id) },
+					{ label: "Asked", cell: (h) => dateTime(h.created_at) },
+					{ label: "Customer", cell: (h) => h.customer_name ?? "—" },
+					{ label: "Phone", cell: (h) => phoneLink(h.customer_phone) },
+					{ label: "Status", cell: (h) => (h.status === "open" ? "Waiting for you" : "Closed") },
+					{ label: "", cell: closeButton },
+				],
+				await getHandoffs(),
+				"handoff",
 			),
 	};
 

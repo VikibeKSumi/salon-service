@@ -97,6 +97,15 @@ class Handoff(OutputModel):
     customer_id: int
     status: str
 
+class OwnerHandoff(OutputModel):
+    # a customer who asked for a person, plus who they are
+    id: int
+    status: str
+    created_at: datetime
+    customer_id: int
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+
 class BusyInterval(OutputModel):
     start_time: datetime
     end_time: datetime

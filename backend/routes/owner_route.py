@@ -39,15 +39,11 @@ def get_business_hours(request: Request):
     return request.app.state.capability_service.list_hours()
 
 # handoff table
-@owner_router.get("/handoff")
-def get_handoff():
-    return {
-        "return": "pending get_handoff implementation"
-    }
+@owner_router.get("/handoffs")
+def get_handoffs(request: Request):
+    return request.app.state.capability_service.list_handoffs()
 
-@owner_router.post("/handoff")
-def cancel_handoff():
-    return {
-        "return" : "pending cance_handoff implementation"
-    }
+@owner_router.post("/handoffs/{id}/close")
+def close_handoff(request: Request, id: int):
+    return request.app.state.capability_service.close_handoff(id)
 

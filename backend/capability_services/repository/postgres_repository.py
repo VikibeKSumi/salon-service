@@ -1,6 +1,6 @@
 from psycopg.rows import class_row
 from psycopg_pool import ConnectionPool
-from schemas.capability_services_schema import Service, Customer, BusyInterval, Hours, WeeklyHours, Holiday, Booking, OwnerBooking, OwnerCustomer, Handoff
+from schemas.capability_services_schema import Service, Customer, BusyInterval, Hours, WeeklyHours, Holiday, Booking, OwnerBooking, OwnerCustomer, Handoff, OwnerHandoff
 
 
 # every booking query returns the service name too, so callers can show it
@@ -201,6 +201,27 @@ class PostgresRepository:
                 return cur.execute(
                     "SELECT id, customer_id, status FROM handoffs WHERE customer_id = %s AND status = 'open'",
                     (customer_id,),
+                ).fetchone()
+
+    def list_handoffs(self) -> list[OwnerHandoff]:
+        # open ones first, then newest first
+        with self.pool.connection() as conn:
+            with conn.cursor(row_factory=class_row(OwnerHandoff)) as cur:
+                return cur.execute(
+                    """
+                    SELECT h.id, h.status, h.created_at, c.id AS customer_id,
+                           c.name AS customer_name, c.phone AS customer_phone
+                    FROM handoffs h JOIN customers c ON c.id = h.customer_id
+                    ORDER BY h.status = 'open' DESC, h.created_at DESC
+                    """
+                ).fetchall()
+
+    def close_handoff(self, handoff_id: int) -> Handoff | None:
+        with self.pool.connection() as conn:
+            with conn.cursor(row_factory=class_row(Handoff)) as cur:
+                return cur.execute(
+                    "UPDATE handoffs SET status = 'closed' WHERE id = %s AND status = 'open' RETURNING id, customer_id, status",
+                    (handoff_id,),
                 ).fetchone()
 
     def has_open_handoff(self, customer_id: int) -> bool:

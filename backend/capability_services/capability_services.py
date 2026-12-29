@@ -1,6 +1,6 @@
 from capability_services.repository.postgres_repository import PostgresRepository
 from schemas.capability_services_schema import (
-    ServiceResult, Service, Customer, Booking, OwnerBooking, OwnerCustomer, Holiday, Handoff, WeeklyHours,
+    ServiceResult, Service, Customer, Booking, OwnerBooking, OwnerCustomer, Holiday, Handoff, OwnerHandoff, WeeklyHours,
     GetOrCreateCustomerInput, GetFreeSlotsInput, CreateBookingInput, MyBookingsInput,
     CancelBookingInput, RescheduleBookingInput, HandoffInput,
 )
@@ -144,3 +144,13 @@ class CapabilityService:
 
     def is_handoff_active(self, request: HandoffInput) -> ServiceResult[bool]:
         return ServiceResult(success=True, result_code="OK", payload=self.repo.has_open_handoff(request.customer_id))
+
+    def list_handoffs(self) -> ServiceResult[list[OwnerHandoff]]:
+        return ServiceResult(success=True, result_code="OK", payload=self.repo.list_handoffs())
+
+    # closing hands the customer back to the bot: it starts replying to them again
+    def close_handoff(self, handoff_id: int) -> ServiceResult[Handoff]:
+        handoff = self.repo.close_handoff(handoff_id)
+        if handoff is None:
+            return ServiceResult(success=False, result_code="NOT_FOUND", message="No open handoff with that id")
+        return ServiceResult(success=True, result_code="OK", payload=handoff)
