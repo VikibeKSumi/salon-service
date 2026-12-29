@@ -80,3 +80,8 @@ class BusyInterval(OutputModel):
 class Hours(OutputModel):
     open_time: time
     close_time: time
+
+class WeeklyHours(OutputModel):
+    weekday: int        # 0 = Monday ... 6 = Sunday; a missing day means closed
+    open_time: time
+    close_time: time

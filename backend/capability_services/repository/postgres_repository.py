@@ -1,6 +1,6 @@
 from psycopg.rows import class_row
 from psycopg_pool import ConnectionPool
-from schemas.capability_services_schema import Service, Customer, BusyInterval, Hours, Booking, Handoff
+from schemas.capability_services_schema import Service, Customer, BusyInterval, Hours, WeeklyHours, Booking, Handoff
 
 
 # every booking query returns the service name too, so callers can show it
@@ -37,6 +37,13 @@ class PostgresRepository:
                 return cur.execute(
                     "SELECT open_time, close_time FROM business_hours WHERE weekday = %s", (weekday,)
                 ).fetchone()
+
+    def list_hours(self) -> list[WeeklyHours]:
+        with self.pool.connection() as conn:
+            with conn.cursor(row_factory=class_row(WeeklyHours)) as cur:
+                return cur.execute(
+                    "SELECT weekday, open_time, close_time FROM business_hours ORDER BY weekday"
+                ).fetchall()
 
     # ==customers===
     def upsert_customer(self, telegram_id: int, name: str | None) -> Customer:

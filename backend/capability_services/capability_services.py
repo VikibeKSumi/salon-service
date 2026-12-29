@@ -1,6 +1,6 @@
 from capability_services.repository.postgres_repository import PostgresRepository
 from schemas.capability_services_schema import (
-    ServiceResult, Service, Customer, Booking, Handoff,
+    ServiceResult, Service, Customer, Booking, Handoff, WeeklyHours,
     GetOrCreateCustomerInput, GetFreeSlotsInput, CreateBookingInput, MyBookingsInput,
     CancelBookingInput, RescheduleBookingInput, HandoffInput,
 )
@@ -22,6 +22,10 @@ class CapabilityService:
         if not services:
             return ServiceResult(success=False, result_code="NOT_FOUND", message="No services available")
         return ServiceResult(success=True, result_code="OK", payload=services)
+
+    def list_hours(self) -> ServiceResult[list[WeeklyHours]]:
+        # an empty list is valid: it means the salon has no opening hours set
+        return ServiceResult(success=True, result_code="OK", payload=self.repo.list_hours())
 
     # ==customers===
     def get_or_create_customer(self, request: GetOrCreateCustomerInput) -> ServiceResult[Customer]:
