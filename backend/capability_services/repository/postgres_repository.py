@@ -1,6 +1,6 @@
 from psycopg.rows import class_row
 from psycopg_pool import ConnectionPool
-from schemas.capability_services_schema import Service, Customer, BusyInterval, Hours, WeeklyHours, Booking, Handoff
+from schemas.capability_services_schema import Service, Customer, BusyInterval, Hours, WeeklyHours, Holiday, Booking, OwnerBooking, OwnerCustomer, Handoff
 
 
 # every booking query returns the service name too, so callers can show it
@@ -108,6 +108,37 @@ class PostgresRepository:
                     (customer_id,),
                 ).fetchall()
 
+    def list_owner_bookings(self, start=None, end=None) -> list[OwnerBooking]:
+        # owner view: every customer's bookings, any status, newest first.
+        # start/end are optional: give both to get only bookings that start in [start, end)
+        with self.pool.connection() as conn:
+            with conn.cursor(row_factory=class_row(OwnerBooking)) as cur:
+                return cur.execute(
+                    """
+                    SELECT b.id, b.start_time, b.end_time, b.status, s.name AS service_name,
+                           c.id AS customer_id, c.name AS customer_name, c.phone AS customer_phone
+                    FROM bookings b
+                    JOIN services s ON s.id = b.service_id
+                    JOIN customers c ON c.id = b.customer_id
+                    WHERE (%(start)s::timestamptz IS NULL OR b.start_time >= %(start)s)
+                      AND (%(end)s::timestamptz IS NULL OR b.start_time < %(end)s)
+                    ORDER BY b.start_time DESC
+                    """,
+                    {"start": start, "end": end},
+                ).fetchall()
+
+    def list_customers(self) -> list[OwnerCustomer]:
+        with self.pool.connection() as conn:
+            with conn.cursor(row_factory=class_row(OwnerCustomer)) as cur:
+                return cur.execute(
+                    "SELECT id, name, phone, created_at FROM customers ORDER BY created_at DESC"
+                ).fetchall()
+
+    def list_holidays(self) -> list[Holiday]:
+        with self.pool.connection() as conn:
+            with conn.cursor(row_factory=class_row(Holiday)) as cur:
+                return cur.execute("SELECT date, reason FROM holidays ORDER BY date DESC").fetchall()
+
     def get_upcoming_booking(self, booking_id: int, customer_id: int) -> Booking | None:
         # filtered by customer_id: a customer can only ever see their own booking
         with self.pool.connection() as conn:
@@ -120,19 +151,21 @@ class PostgresRepository:
                     (booking_id, customer_id),
                 ).fetchone()
 
-    def cancel_booking(self, booking_id: int, customer_id: int) -> Booking | None:
+    # customer_id=None is the owner: they can cancel anyone's booking
+    def cancel_booking(self, booking_id: int, customer_id: int | None) -> Booking | None:
         with self.pool.connection() as conn:
             with conn.cursor(row_factory=class_row(Booking)) as cur:
                 return cur.execute(
                     f"""
                     WITH b AS (
                         UPDATE bookings SET status = 'cancelled'
-                        WHERE id = %s AND customer_id = %s AND status = 'booked' AND start_time > now()
+                        WHERE id = %(id)s AND (%(cid)s::int IS NULL OR customer_id = %(cid)s)
+                          AND status = 'booked' AND start_time > now()
                         RETURNING *
                     )
                     SELECT {BOOKING_COLUMNS} FROM b JOIN services s ON s.id = b.service_id
                     """,
-                    (booking_id, customer_id),
+                    {"id": booking_id, "cid": customer_id},
                 ).fetchone()
 
     def move_booking(self, booking_id: int, customer_id: int, start, end) -> Booking | None:

@@ -70,6 +70,28 @@ class Booking(OutputModel):
     end_time: datetime
     status: str
 
+class OwnerBooking(OutputModel):
+    # what the owner sees: the booking plus who the customer is
+    id: int
+    start_time: datetime
+    end_time: datetime
+    status: str
+    service_name: str
+    customer_id: int
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+
+class OwnerCustomer(OutputModel):
+    # what the owner sees about a customer; the Telegram id stays internal
+    id: int
+    name: Optional[str] = None
+    phone: Optional[str] = None
+    created_at: datetime
+
+class Holiday(OutputModel):
+    date: date
+    reason: Optional[str] = None
+
 class Handoff(OutputModel):
     id: int
     customer_id: int

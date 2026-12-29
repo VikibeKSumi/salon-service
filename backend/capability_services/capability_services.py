@@ -1,11 +1,11 @@
 from capability_services.repository.postgres_repository import PostgresRepository
 from schemas.capability_services_schema import (
-    ServiceResult, Service, Customer, Booking, Handoff, WeeklyHours,
+    ServiceResult, Service, Customer, Booking, OwnerBooking, OwnerCustomer, Holiday, Handoff, WeeklyHours,
     GetOrCreateCustomerInput, GetFreeSlotsInput, CreateBookingInput, MyBookingsInput,
     CancelBookingInput, RescheduleBookingInput, HandoffInput,
 )
 from psycopg.errors import ExclusionViolation
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo("Asia/Kolkata")
@@ -117,6 +117,26 @@ class CapabilityService:
         if booking is None:
             return ServiceResult(success=False, result_code="NOT_FOUND", message="No upcoming booking with that id")
         return ServiceResult(success=True, result_code="OK", payload=booking)
+
+    # ==owner===
+    def owner_cancel_booking(self, booking_id: int) -> ServiceResult[Booking]:
+        booking = self.repo.cancel_booking(booking_id, customer_id=None)
+        if booking is None:
+            return ServiceResult(success=False, result_code="NOT_FOUND", message="No upcoming booking with that id")
+        return ServiceResult(success=True, result_code="OK", payload=booking)
+
+    def list_owner_bookings(self, day: date | None = None) -> ServiceResult[list[OwnerBooking]]:
+        # no day: every booking. With a day: just that day, midnight to midnight in Indian time
+        if day is None:
+            return ServiceResult(success=True, result_code="OK", payload=self.repo.list_owner_bookings())
+        start = datetime.combine(day, time.min, tzinfo=TZ)
+        return ServiceResult(success=True, result_code="OK", payload=self.repo.list_owner_bookings(start, start + timedelta(days=1)))
+
+    def list_customers(self) -> ServiceResult[list[OwnerCustomer]]:
+        return ServiceResult(success=True, result_code="OK", payload=self.repo.list_customers())
+
+    def list_holidays(self) -> ServiceResult[list[Holiday]]:
+        return ServiceResult(success=True, result_code="OK", payload=self.repo.list_holidays())
 
     # ==handoffs===
     def open_handoff(self, request: HandoffInput) -> ServiceResult[Handoff]:

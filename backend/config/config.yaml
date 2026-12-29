@@ -7,7 +7,9 @@ auth:
   session_ttl: 604800 # one week
 
 frontend:
-  frontend_origin: ""
+  frontend_origin: # sites allowed to call the API from a browser (CORS)
+    - http://localhost:4321
+    - http://127.0.0.1:4321
 
 agent:
   llm_model_name: "gpt-5.4-mini"
