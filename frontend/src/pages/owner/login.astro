@@ -1,0 +1,64 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { salon } from "../../data/salon";
+---
+
+<Layout title={`Owner login | ${salon.name}`} description={`Owner login for ${salon.name}.`}>
+	<main class="tiles grid min-h-screen place-items-center px-5 py-12">
+		<form id="login" class="w-full max-w-sm rounded-2xl border border-grout bg-mirror p-7 shadow-[0_1px_0_var(--color-grout)]">
+			<p class="text-sm text-chrome">{salon.name}</p>
+			<h1 class="font-display text-3xl font-extrabold text-bottle">Owner login</h1>
+
+			<label class="mt-6 block text-sm font-bold" for="email">Email</label>
+			<input id="email" name="email" type="email" autocomplete="username" required
+				class="mt-1 w-full rounded-lg border border-grout bg-white px-3 py-2.5" />
+
+			<label class="mt-4 block text-sm font-bold" for="password">Password</label>
+			<input id="password" name="password" type="password" autocomplete="current-password" required
+				class="mt-1 w-full rounded-lg border border-grout bg-white px-3 py-2.5" />
+
+			<p id="error" role="alert" class="mt-4 min-h-5 text-sm text-red-800"></p>
+
+			<button type="submit"
+				class="mt-2 w-full rounded-lg bg-bottle px-4 py-3 font-bold text-mirror disabled:opacity-60">
+				Log in
+			</button>
+		</form>
+	</main>
+</Layout>
+
+<style>
+	.tiles {
+		background-image:
+			linear-gradient(var(--color-grout) 1px, transparent 1px),
+			linear-gradient(90deg, var(--color-grout) 1px, transparent 1px);
+		background-size: 48px 48px;
+	}
+</style>
+
+<script>
+	import { getToken, login } from "../../lib/owner";
+
+	// already logged in: go straight to the bookings
+	if (getToken()) location.replace("/owner");
+
+	const form = document.getElementById("login") as HTMLFormElement;
+	const error = document.getElementById("error")!;
+	const button = form.querySelector("button")!;
+
+	form.addEventListener("submit", async (e) => {
+		e.preventDefault();
+		const data = new FormData(form);
+		error.textContent = "";
+		button.disabled = true;
+		try {
+			const ok = await login(String(data.get("email")), String(data.get("password")));
+			if (ok) location.replace("/owner");
+			else error.textContent = "That email and password don't match.";
+		} catch {
+			error.textContent = "Can't reach the booking system. Try again in a minute.";
+		} finally {
+			button.disabled = false;
+		}
+	});
+</script>

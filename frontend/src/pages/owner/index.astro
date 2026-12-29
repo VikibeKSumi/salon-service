@@ -1,0 +1,270 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { salon } from "../../data/salon";
+
+// one tab per table; the id goes in the URL (#services) so a reload keeps the tab
+const tabs = [
+	{ id: "appointments", label: "Appointments" },
+	{ id: "services", label: "Services" },
+	{ id: "holidays", label: "Holidays" },
+	{ id: "hours", label: "Opening hours" },
+	{ id: "customers", label: "Customers" },
+];
+---
+
+<Layout title={`Owner | ${salon.name}`} description={`Owner page for ${salon.name}.`}>
+	<header class="border-b border-grout bg-mirror">
+		<div class="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
+			<p class="font-display text-xl font-extrabold text-bottle">{salon.name}</p>
+			<button id="logout" class="rounded-lg border border-grout px-3 py-1.5 text-sm font-bold text-bottle hover:bg-tile">
+				Log out
+			</button>
+		</div>
+	</header>
+
+	<main class="mx-auto max-w-5xl px-5 py-6">
+		<nav role="tablist" aria-label="Tables" class="flex gap-1 overflow-x-auto border-b border-grout">
+			{tabs.map((t) => (
+				<button role="tab" id={`tab-${t.id}`} data-tab={t.id} aria-controls="panel" aria-selected="false" class="tab">
+					{t.label}
+				</button>
+			))}
+		</nav>
+
+		<section id="panel" role="tabpanel" class="pt-5">
+			<p id="summary" class="text-sm text-chrome" aria-live="polite"></p>
+			<div class="mt-3 overflow-x-auto rounded-xl border border-grout bg-mirror">
+				<table id="table" class="w-full border-collapse text-left text-sm">
+					<thead></thead>
+					<tbody></tbody>
+				</table>
+			</div>
+		</section>
+	</main>
+</Layout>
+
+<style>
+	.tab {
+		white-space: nowrap;
+		padding: 0.65rem 0.9rem;
+		margin-bottom: -1px;
+		border: 1px solid transparent;
+		border-radius: 0.6rem 0.6rem 0 0;
+		font-weight: 700;
+		color: var(--color-chrome);
+	}
+	.tab:hover {
+		color: var(--color-bottle);
+	}
+	.tab[aria-selected="true"] {
+		background: var(--color-mirror);
+		border-color: var(--color-grout);
+		border-bottom-color: var(--color-mirror);
+		color: var(--color-bottle);
+	}
+	#table :global(th) {
+		padding: 0.6rem 0.9rem;
+		background: var(--color-tile);
+		border-bottom: 1px solid var(--color-grout);
+		font-weight: 700;
+		color: var(--color-bottle);
+		white-space: nowrap;
+	}
+	#table :global(td) {
+		padding: 0.6rem 0.9rem;
+		border-bottom: 1px solid var(--color-grout);
+		font-variant-numeric: tabular-nums;
+		vertical-align: middle;
+	}
+	#table :global(tbody tr:last-child td) {
+		border-bottom: 0;
+	}
+	#table :global(tr.cancelled td) {
+		color: var(--color-chrome);
+		text-decoration: line-through;
+	}
+	#table :global(tr.cancelled td:last-child) {
+		text-decoration: none;
+	}
+</style>
+
+<script>
+	import {
+		cancelBooking, getBookings, getCustomers, getHolidays, getHours, getServices,
+		getToken, logout, NotLoggedIn, type OwnerBooking,
+	} from "../../lib/owner";
+
+	if (!getToken()) location.replace("/owner/login");
+
+	const TZ = "Asia/Kolkata";
+	const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+	const $ = (sel: string) => document.querySelector(sel)!;
+	const summary = $("#summary");
+	const thead = $("#table thead");
+	const tbody = $("#table tbody");
+
+	// ---- formatting (everything shown in salon time) ----
+	const dateTime = (iso: string) =>
+		new Date(iso).toLocaleString("en-IN", { timeZone: TZ, weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+	const dateOnly = (iso: string) =>
+		new Date(iso).toLocaleDateString("en-IN", { timeZone: TZ, weekday: "short", day: "numeric", month: "short", year: "numeric" });
+	// "17:30:00" -> "5:30 pm"
+	const clock = (t: string) =>
+		new Date(`2000-01-01T${t}`).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+	const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+	const STATUS = { booked: "Booked", done: "Done", cancelled: "Cancelled" };
+
+	function phoneLink(phone: string | null): Node | string {
+		if (!phone) return "—";
+		const a = document.createElement("a");
+		a.href = `tel:${phone.replace(/\s/g, "")}`;
+		a.textContent = phone;
+		a.className = "underline decoration-grout underline-offset-2";
+		return a;
+	}
+
+	// ---- one table renderer for every tab ----
+	type Column<R> = { label: string; cell: (row: R) => Node | string };
+
+	function renderTable<R>(columns: Column<R>[], rows: R[], noun: string, rowClass?: (row: R) => string) {
+		summary.textContent = `${rows.length} ${noun}${rows.length === 1 ? "" : "s"}`;
+		const head = document.createElement("tr");
+		for (const c of columns) {
+			const th = document.createElement("th");
+			th.scope = "col";
+			th.textContent = c.label;
+			head.append(th);
+		}
+		thead.replaceChildren(head);
+		tbody.replaceChildren(
+			...rows.map((r) => {
+				const tr = document.createElement("tr");
+				if (rowClass) tr.className = rowClass(r);
+				for (const c of columns) {
+					const td = document.createElement("td");
+					// append, never innerHTML: names come from customers' Telegram profiles
+					td.append(c.cell(r));
+					tr.append(td);
+				}
+				return tr;
+			}),
+		);
+	}
+
+	// ---- the tabs ----
+	function cancelButton(b: OwnerBooking): Node | string {
+		if (b.status !== "booked" || new Date(b.start_time) <= new Date()) return "";
+		const btn = document.createElement("button");
+		btn.textContent = "Cancel";
+		btn.className = "rounded-lg border border-grout px-2.5 py-1 font-bold text-red-800 hover:bg-tile disabled:opacity-60";
+		btn.setAttribute("aria-label", `Cancel booking ${b.id}`);
+		btn.addEventListener("click", async () => {
+			if (!confirm(`Cancel ${b.customer_name ?? "this customer"}'s ${b.service_name} on ${dateTime(b.start_time)}?`)) return;
+			btn.disabled = true;
+			try {
+				if (!(await cancelBooking(b.id))) alert("This booking can't be cancelled any more.");
+			} catch (e) {
+				if (e instanceof NotLoggedIn) return location.replace("/owner/login");
+				alert("Couldn't cancel. Check the backend is running, then try again.");
+			}
+			show("appointments");
+		});
+		return btn;
+	}
+
+	const TABS: Record<string, () => Promise<void>> = {
+		appointments: async () =>
+			renderTable(
+				[
+					{ label: "#", cell: (b) => String(b.id) },
+					{ label: "When", cell: (b) => dateTime(b.start_time) },
+					{ label: "Service", cell: (b) => b.service_name },
+					{ label: "Customer", cell: (b) => b.customer_name ?? "—" },
+					{ label: "Phone", cell: (b) => phoneLink(b.customer_phone) },
+					{ label: "Status", cell: (b) => STATUS[b.status] },
+					{ label: "", cell: cancelButton },
+				],
+				await getBookings(),
+				"appointment",
+				(b) => (b.status === "cancelled" ? "cancelled" : ""),
+			),
+
+		services: async () =>
+			renderTable(
+				[
+					{ label: "#", cell: (s) => String(s.id) },
+					{ label: "Service", cell: (s) => s.name },
+					{ label: "Duration", cell: (s) => `${s.duration_min} min` },
+					{ label: "Price", cell: (s) => rupees(s.price) },
+				],
+				await getServices(),
+				"service",
+			),
+
+		holidays: async () =>
+			renderTable(
+				[
+					{ label: "Date", cell: (h) => dateOnly(`${h.date}T00:00:00+05:30`) },
+					{ label: "Reason", cell: (h) => h.reason ?? "—" },
+				],
+				await getHolidays(),
+				"holiday",
+			),
+
+		hours: async () => {
+			// all seven days; a day missing from the table is closed
+			const byDay = new Map((await getHours()).map((h) => [h.weekday, h]));
+			const rows = DAYS.map((name, i) => ({ name, h: byDay.get(i) }));
+			renderTable(
+				[
+					{ label: "Day", cell: (r) => r.name },
+					{ label: "Opens", cell: (r) => (r.h ? clock(r.h.open_time) : "Closed") },
+					{ label: "Closes", cell: (r) => (r.h ? clock(r.h.close_time) : "") },
+				],
+				rows,
+				"day",
+			);
+		},
+
+		customers: async () =>
+			renderTable(
+				[
+					{ label: "#", cell: (c) => String(c.id) },
+					{ label: "Name", cell: (c) => c.name ?? "—" },
+					{ label: "Phone", cell: (c) => phoneLink(c.phone) },
+					{ label: "Joined", cell: (c) => dateOnly(c.created_at) },
+				],
+				await getCustomers(),
+				"customer",
+			),
+	};
+
+	async function show(tab: string) {
+		if (!(tab in TABS)) tab = "appointments";
+		history.replaceState(null, "", `#${tab}`);
+		document.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach((b) => {
+			b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+		});
+		$("#panel").setAttribute("aria-labelledby", `tab-${tab}`);
+		summary.textContent = "Loading…";
+		thead.replaceChildren();
+		tbody.replaceChildren();
+		try {
+			await TABS[tab]();
+		} catch (e) {
+			if (e instanceof NotLoggedIn) return location.replace("/owner/login");
+			summary.textContent = "Can't load this table. Check the backend is running, then reload.";
+		}
+	}
+
+	document.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach((b) =>
+		b.addEventListener("click", () => show(b.dataset.tab!)),
+	);
+	$("#logout").addEventListener("click", async () => {
+		await logout();
+		location.replace("/owner/login");
+	});
+
+	if (getToken()) show(location.hash.slice(1));
+</script>
