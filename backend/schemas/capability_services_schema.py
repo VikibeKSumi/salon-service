@@ -17,6 +17,8 @@ class ServiceResult(OutputModel, Generic[T]):
 
 
 # ==input schemas===
+# Only GetOrCreateCustomerInput knows about Telegram: it turns a Telegram id into a customer.
+# Every other action takes customer_id (customers.id), so it works for any channel.
 class GetOrCreateCustomerInput(InputModel):
     telegram_id: int
     name: Optional[str] = None
@@ -26,24 +28,24 @@ class GetFreeSlotsInput(InputModel):
     day: date
 
 class CreateBookingInput(InputModel):
-    telegram_id: int
+    customer_id: int
     service_id: int
     start_time: AwareDatetime        # must include a timezone
 
 class MyBookingsInput(InputModel):
-    telegram_id: int
+    customer_id: int
 
 class CancelBookingInput(InputModel):
-    telegram_id: int
+    customer_id: int
     booking_id: int
 
 class RescheduleBookingInput(InputModel):
-    telegram_id: int
+    customer_id: int
     booking_id: int
     new_start_time: AwareDatetime
 
 class HandoffInput(InputModel):
-    telegram_id: int
+    customer_id: int
 
 
 # ==output schemas===

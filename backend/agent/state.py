@@ -8,7 +8,7 @@ class SalonState(TypedDict):
     messages: Annotated[list[BaseMessage], add_messages] #seeded too
 
     #seeded
-    telegram_id: int
+    customer_id: int        # customers.id, set by the channel adapter; tools read it, the LLM never sees it
     customer_info: dict | None
 
     #routing fields

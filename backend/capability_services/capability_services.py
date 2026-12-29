@@ -75,11 +75,8 @@ class CapabilityService:
         return None
 
     # ==bookings===
+    # customer_id comes from our own code (the channel adapter), never from the user, so it's trusted here.
     def create_booking(self, request: CreateBookingInput) -> ServiceResult[Booking]:
-        customer = self.repo.get_customer(request.telegram_id)
-        if customer is None:
-            return ServiceResult(success=False, result_code="NOT_FOUND", message="Customer not found")
-
         failed = self._check_slot(request.service_id, request.start_time)
         if failed:
             return failed
@@ -87,33 +84,22 @@ class CapabilityService:
         service = self.repo.get_service(request.service_id)
         end = request.start_time + timedelta(minutes=service.duration_min)
         try:
-            booking = self.repo.insert_booking(customer.id, service.id, request.start_time, end)
+            booking = self.repo.insert_booking(request.customer_id, service.id, request.start_time, end)
         except ExclusionViolation:
             return ServiceResult(success=False, result_code="SLOT_TAKEN", message="Someone just booked that time")
         return ServiceResult(success=True, result_code="OK", payload=booking)
 
     def my_bookings(self, request: MyBookingsInput) -> ServiceResult[list[Booking]]:
-        customer = self.repo.get_customer(request.telegram_id)
-        if customer is None:
-            return ServiceResult(success=True, result_code="OK", payload=[])
-        return ServiceResult(success=True, result_code="OK", payload=self.repo.get_upcoming_bookings(customer.id))
+        return ServiceResult(success=True, result_code="OK", payload=self.repo.get_upcoming_bookings(request.customer_id))
 
     def cancel_booking(self, request: CancelBookingInput) -> ServiceResult[Booking]:
-        customer = self.repo.get_customer(request.telegram_id)
-        if customer is None:
-            return ServiceResult(success=False, result_code="NOT_FOUND", message="Customer not found")
-
-        booking = self.repo.cancel_booking(request.booking_id, customer.id)
+        booking = self.repo.cancel_booking(request.booking_id, request.customer_id)
         if booking is None:
             return ServiceResult(success=False, result_code="NOT_FOUND", message="No upcoming booking with that id")
         return ServiceResult(success=True, result_code="OK", payload=booking)
 
     def reschedule_booking(self, request: RescheduleBookingInput) -> ServiceResult[Booking]:
-        customer = self.repo.get_customer(request.telegram_id)
-        if customer is None:
-            return ServiceResult(success=False, result_code="NOT_FOUND", message="Customer not found")
-
-        current = self.repo.get_upcoming_booking(request.booking_id, customer.id)
+        current = self.repo.get_upcoming_booking(request.booking_id, request.customer_id)
         if current is None:
             return ServiceResult(success=False, result_code="NOT_FOUND", message="No upcoming booking with that id")
         if request.new_start_time == current.start_time:
@@ -125,7 +111,7 @@ class CapabilityService:
 
         duration = current.end_time - current.start_time
         try:
-            booking = self.repo.move_booking(current.id, customer.id, request.new_start_time, request.new_start_time + duration)
+            booking = self.repo.move_booking(current.id, request.customer_id, request.new_start_time, request.new_start_time + duration)
         except ExclusionViolation:
             return ServiceResult(success=False, result_code="SLOT_TAKEN", message="Someone just booked that time")
         if booking is None:
@@ -134,13 +120,7 @@ class CapabilityService:
 
     # ==handoffs===
     def open_handoff(self, request: HandoffInput) -> ServiceResult[Handoff]:
-        customer = self.repo.get_customer(request.telegram_id)
-        if customer is None:
-            return ServiceResult(success=False, result_code="NOT_FOUND", message="Customer not found")
-        return ServiceResult(success=True, result_code="OK", payload=self.repo.open_handoff(customer.id))
+        return ServiceResult(success=True, result_code="OK", payload=self.repo.open_handoff(request.customer_id))
 
     def is_handoff_active(self, request: HandoffInput) -> ServiceResult[bool]:
-        customer = self.repo.get_customer(request.telegram_id)
-        if customer is None:
-            return ServiceResult(success=True, result_code="OK", payload=False)
-        return ServiceResult(success=True, result_code="OK", payload=self.repo.has_open_handoff(customer.id))
+        return ServiceResult(success=True, result_code="OK", payload=self.repo.has_open_handoff(request.customer_id))

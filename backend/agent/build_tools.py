@@ -27,38 +27,38 @@ def build_tools(capability_service: CapabilityService, agent_name=None):
 
     @tool
     def create_bookings(
-        telegram_id: Annotated[int, InjectedState("telegram_id")],
+        customer_id: Annotated[int, InjectedState("customer_id")],
         service_id: int,
         start_time: AwareDatetime,
     ):
         """create booking item on request"""
-        return capability_service.create_booking(request=CreateBookingInput(telegram_id=telegram_id, service_id=service_id, start_time=start_time)).model_dump(mode="json")
+        return capability_service.create_booking(request=CreateBookingInput(customer_id=customer_id, service_id=service_id, start_time=start_time)).model_dump(mode="json")
     
 
     @tool
     def cancel_bookings(
-        telegram_id: Annotated[int, InjectedState("telegram_id")],
+        customer_id: Annotated[int, InjectedState("customer_id")],
         booking_id: int,
     ):
         """cancel a booking item"""
-        return capability_service.cancel_booking(request=CancelBookingInput(telegram_id=telegram_id, booking_id=booking_id))
+        return capability_service.cancel_booking(request=CancelBookingInput(customer_id=customer_id, booking_id=booking_id))
         
 
     @tool
     def reschedule_bookings(
-        telegram_id: Annotated[int, InjectedState("telegram_id")],
+        customer_id: Annotated[int, InjectedState("customer_id")],
         booking_id: int,
         new_start_time: AwareDatetime
     ):
         """to reschedule a booking"""
-        return capability_service.reschedule_booking(request=RescheduleBookingInput(telegram_id=telegram_id, booking_id=booking_id, new_start_time=new_start_time))
+        return capability_service.reschedule_booking(request=RescheduleBookingInput(customer_id=customer_id, booking_id=booking_id, new_start_time=new_start_time))
 
     @tool
     def my_bookings(
-        telegram_id: Annotated[int, InjectedState("telegram_id")]
+        customer_id: Annotated[int, InjectedState("customer_id")]
     ):
         """to check my booking"""
-        return capability_service.my_bookings(request=MyBookingsInput(telegram_id=telegram_id))
+        return capability_service.my_bookings(request=MyBookingsInput(customer_id=customer_id))
 
     @tool(args_schema=GetFreeSlotsInput)
     def get_free_slots(
@@ -75,10 +75,10 @@ def build_tools(capability_service: CapabilityService, agent_name=None):
 
     @tool
     def open_handoff(
-        telegram_id: Annotated[int, InjectedState("telegram_id")] 
+        customer_id: Annotated[int, InjectedState("customer_id")] 
     ):
         """Hand off to a person when requested"""
-        return capability_service.open_handoff(request=HandoffInput(telegram_id=telegram_id))
+        return capability_service.open_handoff(request=HandoffInput(customer_id=customer_id))
 
     #build every tool list
     tools_list = [create_bookings, cancel_bookings, reschedule_bookings, my_bookings, get_free_slots, list_services, open_handoff]

@@ -55,21 +55,25 @@ class TelegramService():
             return
         text = msg["text"]
 
-        graph_config = {
-            "configurable": {"thread_id": str(user_id)}
-        }
         try:
-            customer_info = self.capability_service.get_or_create_customer( 
+            # the one place a Telegram id is turned into a customer; everything after uses customer_id
+            customer_info = self.capability_service.get_or_create_customer(
                 request=GetOrCreateCustomerInput(telegram_id=user_id, name=first_name)
-            ).payload.model_dump(mode="json")  # create a new record of customer if they does not yet exists. and get them if them.
+            ).payload.model_dump(mode="json")
+            customer_id = customer_info["id"]
+
+            # one conversation per customer, whichever channel they use
+            graph_config = {
+                "configurable": {"thread_id": f"customer-{customer_id}"}
+            }
 
             if not self.capability_service.is_handoff_active(
-                request=HandoffInput(telegram_id=user_id)
+                request=HandoffInput(customer_id=customer_id)
             ).payload:  # check if user is in conversation with a human.
                 reply_text = self.graph.invoke(
                     input={
                         "messages": HumanMessage(content=text),
-                        "telegram_id": user_id,
+                        "customer_id": customer_id,
                         "customer_info": customer_info,
                     },
                     config=graph_config
