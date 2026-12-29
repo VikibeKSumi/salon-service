@@ -139,16 +139,77 @@ class PostgresRepository:
             with conn.cursor(row_factory=class_row(Holiday)) as cur:
                 return cur.execute("SELECT date, reason FROM holidays ORDER BY date DESC").fetchall()
 
-    def get_upcoming_booking(self, booking_id: int, customer_id: int) -> Booking | None:
-        # filtered by customer_id: a customer can only ever see their own booking
+    # ==owner edits===
+    def add_holiday(self, day, reason: str | None) -> Holiday | None:
+        # None: that day is already a holiday
+        with self.pool.connection() as conn:
+            with conn.cursor(row_factory=class_row(Holiday)) as cur:
+                return cur.execute(
+                    "INSERT INTO holidays (date, reason) VALUES (%s, %s) ON CONFLICT (date) DO NOTHING RETURNING date, reason",
+                    (day, reason),
+                ).fetchone()
+
+    def delete_holiday(self, day) -> bool:
+        with self.pool.connection() as conn:
+            return conn.execute("DELETE FROM holidays WHERE date = %s", (day,)).rowcount > 0
+
+    def insert_service(self, name: str, duration_min: int, price: int) -> Service:
+        with self.pool.connection() as conn:
+            with conn.cursor(row_factory=class_row(Service)) as cur:
+                return cur.execute(
+                    "INSERT INTO services (name, duration_min, price) VALUES (%s, %s, %s) RETURNING id, name, duration_min, price",
+                    (name, duration_min, price),
+                ).fetchone()
+
+    def update_service(self, service_id: int, name: str, duration_min: int, price: int) -> Service | None:
+        with self.pool.connection() as conn:
+            with conn.cursor(row_factory=class_row(Service)) as cur:
+                return cur.execute(
+                    "UPDATE services SET name = %s, duration_min = %s, price = %s WHERE id = %s RETURNING id, name, duration_min, price",
+                    (name, duration_min, price, service_id),
+                ).fetchone()
+
+    def delete_service(self, service_id: int) -> bool:
+        # raises ForeignKeyViolation if any booking uses this service
+        with self.pool.connection() as conn:
+            return conn.execute("DELETE FROM services WHERE id = %s", (service_id,)).rowcount > 0
+
+    def set_hours(self, weekday: int, open_time, close_time) -> WeeklyHours:
+        with self.pool.connection() as conn:
+            with conn.cursor(row_factory=class_row(WeeklyHours)) as cur:
+                return cur.execute(
+                    """
+                    INSERT INTO business_hours (weekday, open_time, close_time) VALUES (%s, %s, %s)
+                    ON CONFLICT (weekday) DO UPDATE SET open_time = EXCLUDED.open_time, close_time = EXCLUDED.close_time
+                    RETURNING weekday, open_time, close_time
+                    """,
+                    (weekday, open_time, close_time),
+                ).fetchone()
+
+    def delete_hours(self, weekday: int) -> bool:
+        # a weekday with no row is closed
+        with self.pool.connection() as conn:
+            return conn.execute("DELETE FROM business_hours WHERE weekday = %s", (weekday,)).rowcount > 0
+
+    def update_customer(self, customer_id: int, name: str | None, phone: str | None) -> OwnerCustomer | None:
+        with self.pool.connection() as conn:
+            with conn.cursor(row_factory=class_row(OwnerCustomer)) as cur:
+                return cur.execute(
+                    "UPDATE customers SET name = %s, phone = %s WHERE id = %s RETURNING id, name, phone, created_at",
+                    (name, phone, customer_id),
+                ).fetchone()
+
+    # filtered by customer_id: a customer can only ever see their own booking. None is the owner.
+    def get_upcoming_booking(self, booking_id: int, customer_id: int | None) -> Booking | None:
         with self.pool.connection() as conn:
             with conn.cursor(row_factory=class_row(Booking)) as cur:
                 return cur.execute(
                     f"""
                     SELECT {BOOKING_COLUMNS} FROM bookings b JOIN services s ON s.id = b.service_id
-                    WHERE b.id = %s AND b.customer_id = %s AND b.status = 'booked' AND b.start_time > now()
+                    WHERE b.id = %(id)s AND (%(cid)s::int IS NULL OR b.customer_id = %(cid)s)
+                      AND b.status = 'booked' AND b.start_time > now()
                     """,
-                    (booking_id, customer_id),
+                    {"id": booking_id, "cid": customer_id},
                 ).fetchone()
 
     # customer_id=None is the owner: they can cancel anyone's booking
@@ -168,20 +229,28 @@ class PostgresRepository:
                     {"id": booking_id, "cid": customer_id},
                 ).fetchone()
 
-    def move_booking(self, booking_id: int, customer_id: int, start, end) -> Booking | None:
+    # customer_id=None is the owner: they can move anyone's booking
+    def move_booking(self, booking_id: int, customer_id: int | None, start, end) -> Booking | None:
         with self.pool.connection() as conn:
             with conn.cursor(row_factory=class_row(Booking)) as cur:
                 return cur.execute(
                     f"""
                     WITH b AS (
-                        UPDATE bookings SET start_time = %s, end_time = %s
-                        WHERE id = %s AND customer_id = %s AND status = 'booked'
+                        UPDATE bookings SET start_time = %(start)s, end_time = %(end)s
+                        WHERE id = %(id)s AND (%(cid)s::int IS NULL OR customer_id = %(cid)s) AND status = 'booked'
                         RETURNING *
                     )
                     SELECT {BOOKING_COLUMNS} FROM b JOIN services s ON s.id = b.service_id
                     """,
-                    (start, end, booking_id, customer_id),
+                    {"start": start, "end": end, "id": booking_id, "cid": customer_id},
                 ).fetchone()
+
+    def count_booked_between(self, start, end) -> int:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "SELECT count(*) FROM bookings WHERE status = 'booked' AND start_time >= %s AND start_time < %s",
+                (start, end),
+            ).fetchone()[0]
 
     # ==handoffs===
     def open_handoff(self, customer_id: int) -> Handoff:

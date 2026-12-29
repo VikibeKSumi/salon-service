@@ -24,7 +24,7 @@ const tabs = [
 	</header>
 
 	<main class="mx-auto max-w-5xl px-5 py-6">
-		<nav role="tablist" aria-label="Tables" class="flex gap-1 overflow-x-auto border-b border-grout">
+		<nav role="tablist" aria-label="Tables" class="tabs flex gap-1 overflow-x-auto overflow-y-hidden">
 			{tabs.map((t) => (
 				<button role="tab" id={`tab-${t.id}`} data-tab={t.id} aria-controls="panel" aria-selected="false" class="tab">
 					{t.label}
@@ -33,7 +33,10 @@ const tabs = [
 		</nav>
 
 		<section id="panel" role="tabpanel" class="pt-5">
-			<p id="summary" class="text-sm text-chrome" aria-live="polite"></p>
+			<div class="flex min-h-9 items-center justify-between gap-3">
+				<p id="summary" class="text-sm text-chrome" aria-live="polite"></p>
+				<div id="toolbar"></div>
+			</div>
 			<div class="mt-3 overflow-x-auto rounded-xl border border-grout bg-mirror">
 				<table id="table" class="w-full border-collapse text-left text-sm">
 					<thead></thead>
@@ -42,13 +45,30 @@ const tabs = [
 			</div>
 		</section>
 	</main>
+
+	<!-- one form for every edit; its fields are filled in by openForm() -->
+	<dialog id="dialog" aria-labelledby="dialog-title" class="m-auto w-[min(26rem,calc(100%-2rem))] rounded-2xl border border-grout bg-mirror p-0 text-ink backdrop:bg-ink/40">
+		<form id="form" class="p-6">
+			<h2 id="dialog-title" class="font-display text-2xl font-extrabold text-bottle"></h2>
+			<p id="dialog-note" class="mt-1 text-sm text-chrome"></p>
+			<div id="fields" class="mt-4 space-y-4"></div>
+			<p id="form-error" role="alert" class="mt-4 min-h-5 text-sm text-red-800"></p>
+			<div class="mt-2 flex justify-end gap-2">
+				<button type="button" id="dialog-cancel" class="rounded-lg border border-grout px-4 py-2 font-bold text-bottle hover:bg-tile">Back</button>
+				<button type="submit" id="dialog-save" class="rounded-lg bg-bottle px-4 py-2 font-bold text-mirror disabled:opacity-60">Save</button>
+			</div>
+		</form>
+	</dialog>
 </Layout>
 
 <style>
+	/* the line under the tabs is drawn inside the row, so the selected tab can cover it without overflowing */
+	.tabs {
+		box-shadow: inset 0 -1px 0 var(--color-grout);
+	}
 	.tab {
 		white-space: nowrap;
 		padding: 0.65rem 0.9rem;
-		margin-bottom: -1px;
 		border: 1px solid transparent;
 		border-radius: 0.6rem 0.6rem 0 0;
 		font-weight: 700;
@@ -87,12 +107,49 @@ const tabs = [
 	#table :global(tr.cancelled td:last-child) {
 		text-decoration: none;
 	}
+	:global(.act) {
+		border: 1px solid var(--color-grout);
+		border-radius: 0.5rem;
+		padding: 0.25rem 0.6rem;
+		font-weight: 700;
+		color: var(--color-bottle);
+		white-space: nowrap;
+	}
+	:global(.act:hover) {
+		background: var(--color-tile);
+	}
+	:global(.act:disabled) {
+		opacity: 0.6;
+	}
+	:global(.act.danger) {
+		color: #991b1b;
+	}
+	:global(.act.primary) {
+		background: var(--color-bottle);
+		border-color: var(--color-bottle);
+		color: var(--color-mirror);
+		padding: 0.45rem 0.9rem;
+	}
+	#fields :global(label) {
+		display: block;
+		font-size: 0.875rem;
+		font-weight: 700;
+	}
+	#fields :global(input) {
+		margin-top: 0.25rem;
+		width: 100%;
+		border: 1px solid var(--color-grout);
+		border-radius: 0.5rem;
+		background: white;
+		padding: 0.55rem 0.75rem;
+	}
 </style>
 
 <script>
 	import {
-		cancelBooking, closeHandoff, getBookings, getCustomers, getHandoffs, getHolidays, getHours, getServices,
-		getToken, logout, NotLoggedIn, type Handoff, type OwnerBooking,
+		addHoliday, addService, cancelBooking, closeDay, closeHandoff, getBookings, getCustomers, getHandoffs,
+		getHolidays, getHours, getServices, getToken, logout, moveBooking, NotLoggedIn, removeHoliday,
+		removeService, setHours, updateCustomer, updateService, type Result,
 	} from "../../lib/owner";
 
 	if (!getToken()) location.replace("/owner/login");
@@ -100,10 +157,12 @@ const tabs = [
 	const TZ = "Asia/Kolkata";
 	const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-	const $ = (sel: string) => document.querySelector(sel)!;
+	const $ = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 	const summary = $("#summary");
+	const toolbar = $("#toolbar");
 	const thead = $("#table thead");
 	const tbody = $("#table tbody");
+	let current = "appointments";
 
 	// ---- formatting (everything shown in salon time) ----
 	const dateTime = (iso: string) =>
@@ -114,6 +173,10 @@ const tabs = [
 	const clock = (t: string) =>
 		new Date(`2000-01-01T${t}`).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 	const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+	// ISO time -> "2026-12-30T11:00" in salon time, the format a datetime-local box wants
+	const toLocalInput = (iso: string) =>
+		new Intl.DateTimeFormat("sv-SE", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+			.format(new Date(iso)).replace(" ", "T");
 	const STATUS = { booked: "Booked", done: "Done", cancelled: "Cancelled" };
 
 	function phoneLink(phone: string | null): Node | string {
@@ -124,6 +187,100 @@ const tabs = [
 		a.className = "underline decoration-grout underline-offset-2";
 		return a;
 	}
+
+	// ---- running a change: handles errors the same way everywhere, then reloads the table ----
+	async function run(change: () => Promise<Result>): Promise<string | null> {
+		try {
+			const r = await change();
+			if (!r.ok) return r.message;
+		} catch (e) {
+			if (e instanceof NotLoggedIn) {
+				location.replace("/owner/login");
+				return null;
+			}
+			return "Can't reach the booking system. Check the backend is running, then try again.";
+		}
+		show(current);
+		return null;
+	}
+
+	// a small button in a row; ask = confirm question for changes that can't be undone
+	function act(label: string, aria: string, onClick: () => Promise<Result> | void, opts: { danger?: boolean; ask?: string } = {}) {
+		const b = document.createElement("button");
+		b.type = "button";
+		b.textContent = label;
+		b.className = opts.danger ? "act danger" : "act";
+		b.setAttribute("aria-label", aria);
+		b.addEventListener("click", async () => {
+			if (opts.ask && !confirm(opts.ask)) return;
+			const p = onClick();
+			if (!p) return; // opened a form
+			b.disabled = true;
+			const err = await run(() => p);
+			b.disabled = false;
+			if (err) alert(err);
+		});
+		return b;
+	}
+
+	function actions(...buttons: (HTMLButtonElement | false)[]) {
+		const span = document.createElement("span");
+		span.className = "flex justify-end gap-2";
+		span.append(...buttons.filter((b): b is HTMLButtonElement => !!b));
+		return span;
+	}
+
+	function toolbarButton(label: string, onClick: () => void) {
+		const b = document.createElement("button");
+		b.type = "button";
+		b.className = "act primary";
+		b.textContent = label;
+		b.addEventListener("click", onClick);
+		toolbar.replaceChildren(b);
+	}
+
+	// ---- the edit form ----
+	type Field = { name: string; label: string; type?: string; value?: string | number; required?: boolean; min?: number; step?: number };
+	const dialog = $<HTMLDialogElement>("#dialog");
+	const form = $<HTMLFormElement>("#form");
+	const formError = $("#form-error");
+	let onSave: ((v: Record<string, string>) => Promise<Result>) | null = null;
+
+	function openForm(title: string, fields: Field[], save: (v: Record<string, string>) => Promise<Result>, note = "") {
+		$("#dialog-title").textContent = title;
+		$("#dialog-note").textContent = note;
+		formError.textContent = "";
+		$("#fields").replaceChildren(
+			...fields.map((f) => {
+				const label = document.createElement("label");
+				label.textContent = f.label;
+				const input = document.createElement("input");
+				input.name = f.name;
+				input.type = f.type ?? "text";
+				input.value = f.value === undefined ? "" : String(f.value);
+				input.required = !!f.required;
+				if (f.min !== undefined) input.min = String(f.min);
+				if (f.step !== undefined) input.step = String(f.step);
+				label.append(input);
+				return label;
+			}),
+		);
+		onSave = save;
+		dialog.showModal();
+	}
+
+	form.addEventListener("submit", async (e) => {
+		e.preventDefault();
+		if (!onSave) return;
+		const values = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v)]));
+		const save = $<HTMLButtonElement>("#dialog-save");
+		save.disabled = true;
+		const err = await run(() => onSave!(values));
+		save.disabled = false;
+		if (err) formError.textContent = err;
+		else dialog.close();
+	});
+	$("#dialog-cancel").addEventListener("click", () => dialog.close());
 
 	// ---- one table renderer for every tab ----
 	type Column<R> = { label: string; cell: (row: R) => Node | string };
@@ -154,46 +311,6 @@ const tabs = [
 	}
 
 	// ---- the tabs ----
-	function cancelButton(b: OwnerBooking): Node | string {
-		if (b.status !== "booked" || new Date(b.start_time) <= new Date()) return "";
-		const btn = document.createElement("button");
-		btn.textContent = "Cancel";
-		btn.className = "rounded-lg border border-grout px-2.5 py-1 font-bold text-red-800 hover:bg-tile disabled:opacity-60";
-		btn.setAttribute("aria-label", `Cancel booking ${b.id}`);
-		btn.addEventListener("click", async () => {
-			if (!confirm(`Cancel ${b.customer_name ?? "this customer"}'s ${b.service_name} on ${dateTime(b.start_time)}?`)) return;
-			btn.disabled = true;
-			try {
-				if (!(await cancelBooking(b.id))) alert("This booking can't be cancelled any more.");
-			} catch (e) {
-				if (e instanceof NotLoggedIn) return location.replace("/owner/login");
-				alert("Couldn't cancel. Check the backend is running, then try again.");
-			}
-			show("appointments");
-		});
-		return btn;
-	}
-
-	function closeButton(h: Handoff): Node | string {
-		if (h.status !== "open") return "";
-		const btn = document.createElement("button");
-		btn.textContent = "Close";
-		btn.className = "rounded-lg border border-grout px-2.5 py-1 font-bold text-bottle hover:bg-tile disabled:opacity-60";
-		btn.setAttribute("aria-label", `Close handoff ${h.id}`);
-		btn.addEventListener("click", async () => {
-			if (!confirm(`Close ${h.customer_name ?? "this customer"}'s request? The bot will start replying to them again.`)) return;
-			btn.disabled = true;
-			try {
-				if (!(await closeHandoff(h.id))) alert("This request is already closed.");
-			} catch (e) {
-				if (e instanceof NotLoggedIn) return location.replace("/owner/login");
-				alert("Couldn't close. Check the backend is running, then try again.");
-			}
-			show("handoffs");
-		});
-		return btn;
-	}
-
 	const TABS: Record<string, () => Promise<void>> = {
 		appointments: async () =>
 			renderTable(
@@ -204,44 +321,118 @@ const tabs = [
 					{ label: "Customer", cell: (b) => b.customer_name ?? "—" },
 					{ label: "Phone", cell: (b) => phoneLink(b.customer_phone) },
 					{ label: "Status", cell: (b) => STATUS[b.status] },
-					{ label: "", cell: cancelButton },
+					{
+						label: "",
+						cell: (b) => {
+							// only upcoming bookings can be moved or cancelled
+							if (b.status !== "booked" || new Date(b.start_time) <= new Date()) return "";
+							const who = b.customer_name ?? "this customer";
+							return actions(
+								act("Move", `Move booking ${b.id}`, () =>
+									openForm(
+										"Move appointment",
+										[{ name: "when", label: "New date and time", type: "datetime-local", value: toLocalInput(b.start_time), required: true, step: 900 }],
+										(v) => moveBooking(b.id, `${v.when}:00+05:30`),
+										`${who}, ${b.service_name}. Times are every 15 minutes, within opening hours.`,
+									),
+								),
+								act("Cancel", `Cancel booking ${b.id}`, () => cancelBooking(b.id), {
+									danger: true,
+									ask: `Cancel ${who}'s ${b.service_name} on ${dateTime(b.start_time)}?`,
+								}),
+							);
+						},
+					},
 				],
 				await getBookings(),
 				"appointment",
 				(b) => (b.status === "cancelled" ? "cancelled" : ""),
 			),
 
-		services: async () =>
+		services: async () => {
+			const fields = (s?: { name: string; duration_min: number; price: number }): Field[] => [
+				{ name: "name", label: "Name", value: s?.name, required: true },
+				{ name: "duration_min", label: "Duration (minutes)", type: "number", value: s?.duration_min, required: true, min: 5, step: 5 },
+				{ name: "price", label: "Price (₹)", type: "number", value: s?.price, required: true, min: 0 },
+			];
+			const parse = (v: Record<string, string>) => ({ name: v.name, duration_min: Number(v.duration_min), price: Number(v.price) });
+			toolbarButton("Add service", () => openForm("Add service", fields(), (v) => addService(parse(v))));
 			renderTable(
 				[
 					{ label: "#", cell: (s) => String(s.id) },
 					{ label: "Service", cell: (s) => s.name },
 					{ label: "Duration", cell: (s) => `${s.duration_min} min` },
 					{ label: "Price", cell: (s) => rupees(s.price) },
+					{
+						label: "",
+						cell: (s) =>
+							actions(
+								act("Edit", `Edit ${s.name}`, () =>
+									openForm("Edit service", fields(s), (v) => updateService(s.id, parse(v)), "Existing bookings keep their times."),
+								),
+								act("Remove", `Remove ${s.name}`, () => removeService(s.id), { danger: true, ask: `Remove ${s.name}?` }),
+							),
+					},
 				],
 				await getServices(),
 				"service",
-			),
+			);
+		},
 
-		holidays: async () =>
+		holidays: async () => {
+			toolbarButton("Add holiday", () =>
+				openForm(
+					"Add holiday",
+					[
+						{ name: "date", label: "Date", type: "date", required: true },
+						{ name: "reason", label: "Reason (optional)" },
+					],
+					(v) => addHoliday(v.date, v.reason),
+					"The bot won't take bookings on this day.",
+				),
+			);
 			renderTable(
 				[
 					{ label: "Date", cell: (h) => dateOnly(`${h.date}T00:00:00+05:30`) },
 					{ label: "Reason", cell: (h) => h.reason ?? "—" },
+					{
+						label: "",
+						cell: (h) =>
+							actions(act("Remove", `Remove holiday ${h.date}`, () => removeHoliday(h.date), { danger: true, ask: "Remove this holiday? The salon will be open that day." })),
+					},
 				],
 				await getHolidays(),
 				"holiday",
-			),
+			);
+		},
 
 		hours: async () => {
 			// all seven days; a day missing from the table is closed
 			const byDay = new Map((await getHours()).map((h) => [h.weekday, h]));
-			const rows = DAYS.map((name, i) => ({ name, h: byDay.get(i) }));
+			const rows = DAYS.map((name, i) => ({ i, name, h: byDay.get(i) }));
+			const hm = (t?: string) => t?.slice(0, 5); // "10:00:00" -> "10:00"
 			renderTable(
 				[
 					{ label: "Day", cell: (r) => r.name },
 					{ label: "Opens", cell: (r) => (r.h ? clock(r.h.open_time) : "Closed") },
 					{ label: "Closes", cell: (r) => (r.h ? clock(r.h.close_time) : "") },
+					{
+						label: "",
+						cell: (r) =>
+							actions(
+								act(r.h ? "Edit" : "Open", `${r.h ? "Edit" : "Open"} ${r.name}`, () =>
+									openForm(
+										`${r.name} hours`,
+										[
+											{ name: "open", label: "Opens", type: "time", value: hm(r.h?.open_time) ?? "10:00", required: true, step: 900 },
+											{ name: "close", label: "Closes", type: "time", value: hm(r.h?.close_time) ?? "19:00", required: true, step: 900 },
+										],
+										(v) => setHours(r.i, v.open, v.close),
+									),
+								),
+								!!r.h && act("Close", `Close on ${r.name}s`, () => closeDay(r.i), { danger: true, ask: `Close the salon every ${r.name}?` }),
+							),
+					},
 				],
 				rows,
 				"day",
@@ -255,6 +446,22 @@ const tabs = [
 					{ label: "Name", cell: (c) => c.name ?? "—" },
 					{ label: "Phone", cell: (c) => phoneLink(c.phone) },
 					{ label: "Joined", cell: (c) => dateOnly(c.created_at) },
+					{
+						label: "",
+						cell: (c) =>
+							actions(
+								act("Edit", `Edit customer ${c.id}`, () =>
+									openForm(
+										"Edit customer",
+										[
+											{ name: "name", label: "Name", value: c.name ?? "" },
+											{ name: "phone", label: "Phone", type: "tel", value: c.phone ?? "" },
+										],
+										(v) => updateCustomer(c.id, v.name, v.phone),
+									),
+								),
+							),
+					},
 				],
 				await getCustomers(),
 				"customer",
@@ -268,7 +475,17 @@ const tabs = [
 					{ label: "Customer", cell: (h) => h.customer_name ?? "—" },
 					{ label: "Phone", cell: (h) => phoneLink(h.customer_phone) },
 					{ label: "Status", cell: (h) => (h.status === "open" ? "Waiting for you" : "Closed") },
-					{ label: "", cell: closeButton },
+					{
+						label: "",
+						cell: (h) =>
+							h.status !== "open"
+								? ""
+								: actions(
+										act("Close", `Close handoff ${h.id}`, () => closeHandoff(h.id), {
+											ask: `Close ${h.customer_name ?? "this customer"}'s request? The bot will start replying to them again.`,
+										}),
+									),
+					},
 				],
 				await getHandoffs(),
 				"handoff",
@@ -277,12 +494,14 @@ const tabs = [
 
 	async function show(tab: string) {
 		if (!(tab in TABS)) tab = "appointments";
+		current = tab;
 		history.replaceState(null, "", `#${tab}`);
 		document.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach((b) => {
 			b.setAttribute("aria-selected", String(b.dataset.tab === tab));
 		});
 		$("#panel").setAttribute("aria-labelledby", `tab-${tab}`);
 		summary.textContent = "Loading…";
+		toolbar.replaceChildren();
 		thead.replaceChildren();
 		tbody.replaceChildren();
 		try {

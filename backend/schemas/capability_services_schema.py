@@ -1,6 +1,6 @@
 from typing import Generic, TypeVar, Optional, Literal
 from datetime import date, datetime, time
-from pydantic import AwareDatetime
+from pydantic import AwareDatetime, Field
 
 from schemas.io_model_config import InputModel, OutputModel
 
@@ -46,6 +46,24 @@ class RescheduleBookingInput(InputModel):
 
 class HandoffInput(InputModel):
     customer_id: int
+
+# ---- owner edits ----
+class HolidayInput(InputModel):
+    date: date
+    reason: Optional[str] = None
+
+class ServiceInput(InputModel):
+    name: str = Field(min_length=1)
+    duration_min: int = Field(gt=0, le=600)
+    price: int = Field(ge=0)
+
+class HoursInput(InputModel):
+    open_time: time
+    close_time: time
+
+class CustomerUpdateInput(InputModel):
+    name: Optional[str] = None
+    phone: Optional[str] = None
 
 
 # ==output schemas===

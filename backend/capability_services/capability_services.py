@@ -3,8 +3,9 @@ from schemas.capability_services_schema import (
     ServiceResult, Service, Customer, Booking, OwnerBooking, OwnerCustomer, Holiday, Handoff, OwnerHandoff, WeeklyHours,
     GetOrCreateCustomerInput, GetFreeSlotsInput, CreateBookingInput, MyBookingsInput,
     CancelBookingInput, RescheduleBookingInput, HandoffInput,
+    HolidayInput, ServiceInput, HoursInput, CustomerUpdateInput,
 )
-from psycopg.errors import ExclusionViolation
+from psycopg.errors import ExclusionViolation, ForeignKeyViolation
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -99,19 +100,23 @@ class CapabilityService:
         return ServiceResult(success=True, result_code="OK", payload=booking)
 
     def reschedule_booking(self, request: RescheduleBookingInput) -> ServiceResult[Booking]:
-        current = self.repo.get_upcoming_booking(request.booking_id, request.customer_id)
+        return self._move(request.booking_id, request.customer_id, request.new_start_time)
+
+    # customer_id=None is the owner, who can move anyone's booking
+    def _move(self, booking_id: int, customer_id: int | None, new_start: datetime) -> ServiceResult[Booking]:
+        current = self.repo.get_upcoming_booking(booking_id, customer_id)
         if current is None:
             return ServiceResult(success=False, result_code="NOT_FOUND", message="No upcoming booking with that id")
-        if request.new_start_time == current.start_time:
+        if new_start == current.start_time:
             return ServiceResult(success=False, result_code="INVALID_INPUT", message="That's already the booked time")
 
-        failed = self._check_slot(current.service_id, request.new_start_time, exclude_booking_id=current.id)
+        failed = self._check_slot(current.service_id, new_start, exclude_booking_id=current.id)
         if failed:
             return failed
 
         duration = current.end_time - current.start_time
         try:
-            booking = self.repo.move_booking(current.id, request.customer_id, request.new_start_time, request.new_start_time + duration)
+            booking = self.repo.move_booking(current.id, customer_id, new_start, new_start + duration)
         except ExclusionViolation:
             return ServiceResult(success=False, result_code="SLOT_TAKEN", message="Someone just booked that time")
         if booking is None:
@@ -119,6 +124,9 @@ class CapabilityService:
         return ServiceResult(success=True, result_code="OK", payload=booking)
 
     # ==owner===
+    def owner_reschedule_booking(self, booking_id: int, new_start: datetime) -> ServiceResult[Booking]:
+        return self._move(booking_id, None, new_start)
+
     def owner_cancel_booking(self, booking_id: int) -> ServiceResult[Booking]:
         booking = self.repo.cancel_booking(booking_id, customer_id=None)
         if booking is None:
@@ -137,6 +145,64 @@ class CapabilityService:
 
     def list_holidays(self) -> ServiceResult[list[Holiday]]:
         return ServiceResult(success=True, result_code="OK", payload=self.repo.list_holidays())
+
+    def add_holiday(self, request: HolidayInput) -> ServiceResult[Holiday]:
+        # don't close a day that still has customers booked
+        start = datetime.combine(request.date, time.min, tzinfo=TZ)
+        booked = self.repo.count_booked_between(start, start + timedelta(days=1))
+        if booked:
+            return ServiceResult(success=False, result_code="INVALID_INPUT",
+                                 message=f"{booked} booking(s) on that day. Move or cancel them first.")
+        holiday = self.repo.add_holiday(request.date, request.reason or None)
+        if holiday is None:
+            return ServiceResult(success=False, result_code="INVALID_INPUT", message="That day is already a holiday")
+        return ServiceResult(success=True, result_code="OK", payload=holiday)
+
+    def remove_holiday(self, day: date) -> ServiceResult[None]:
+        if not self.repo.delete_holiday(day):
+            return ServiceResult(success=False, result_code="NOT_FOUND", message="That day isn't a holiday")
+        return ServiceResult(success=True, result_code="OK")
+
+    def add_service(self, request: ServiceInput) -> ServiceResult[Service]:
+        return ServiceResult(success=True, result_code="OK",
+                             payload=self.repo.insert_service(request.name, request.duration_min, request.price))
+
+    # existing bookings keep their old times; only new bookings use the new duration
+    def update_service(self, service_id: int, request: ServiceInput) -> ServiceResult[Service]:
+        service = self.repo.update_service(service_id, request.name, request.duration_min, request.price)
+        if service is None:
+            return ServiceResult(success=False, result_code="NOT_FOUND", message="No service with that id")
+        return ServiceResult(success=True, result_code="OK", payload=service)
+
+    def remove_service(self, service_id: int) -> ServiceResult[None]:
+        try:
+            deleted = self.repo.delete_service(service_id)
+        except ForeignKeyViolation:
+            return ServiceResult(success=False, result_code="INVALID_INPUT",
+                                 message="This service has bookings, so it can't be removed. Edit it instead.")
+        if not deleted:
+            return ServiceResult(success=False, result_code="NOT_FOUND", message="No service with that id")
+        return ServiceResult(success=True, result_code="OK")
+
+    def set_hours(self, weekday: int, request: HoursInput) -> ServiceResult[WeeklyHours]:
+        if not 0 <= weekday <= 6:
+            return ServiceResult(success=False, result_code="INVALID_INPUT", message="Weekday must be 0 (Monday) to 6 (Sunday)")
+        if request.open_time >= request.close_time:
+            return ServiceResult(success=False, result_code="INVALID_INPUT", message="Opening time must be before closing time")
+        return ServiceResult(success=True, result_code="OK",
+                             payload=self.repo.set_hours(weekday, request.open_time, request.close_time))
+
+    def close_day(self, weekday: int) -> ServiceResult[None]:
+        if not self.repo.delete_hours(weekday):
+            return ServiceResult(success=False, result_code="NOT_FOUND", message="That day is already closed")
+        return ServiceResult(success=True, result_code="OK")
+
+    def update_customer(self, customer_id: int, request: CustomerUpdateInput) -> ServiceResult[OwnerCustomer]:
+        # an empty box means "no value"
+        customer = self.repo.update_customer(customer_id, request.name or None, request.phone or None)
+        if customer is None:
+            return ServiceResult(success=False, result_code="NOT_FOUND", message="No customer with that id")
+        return ServiceResult(success=True, result_code="OK", payload=customer)
 
     # ==handoffs===
     def open_handoff(self, request: HandoffInput) -> ServiceResult[Handoff]:
