@@ -1,9 +1,6 @@
 ---
 import Layout from "../layouts/Layout.astro";
 import { salon } from "../data/salon";
-import { getServices, getHours } from "../lib/api";
-
-const [services, hours] = await Promise.all([getServices(), getHours()]);
 
 const chat = [
 	{ from: "you", text: "Haircut tomorrow evening?" },
@@ -89,16 +86,7 @@ const steps = [
 			<h2 id="services-title" class="font-display text-3xl font-extrabold tracking-tight text-bottle sm:text-4xl">
 				Services and prices
 			</h2>
-			<ul class="mt-10 grid gap-x-16 md:grid-cols-2">
-				{services.map((s) => (
-					<li class="flex items-baseline gap-3 border-b border-grout py-4">
-						<span class="text-lg font-bold">{s.name}</span>
-						<span class="text-sm text-chrome">{s.duration_min} min</span>
-						<span class="flex-1 translate-y-[-4px] border-b border-dotted border-grout" aria-hidden="true"></span>
-						<span class="font-display text-xl font-extrabold text-brass">₹{s.price.toLocaleString("en-IN")}</span>
-					</li>
-				))}
-			</ul>
+			<ul id="services" class="mt-10 grid gap-x-16 md:grid-cols-2"></ul>
 		</section>
 
 		<!-- steps: a real sequence, so numbered -->
@@ -126,14 +114,7 @@ const steps = [
 			<h2 id="hours-title" class="font-display text-3xl font-extrabold tracking-tight text-bottle sm:text-4xl">
 				Opening hours
 			</h2>
-			<dl class="mt-10 max-w-md">
-				{hours.map((h) => (
-					<div class="flex justify-between border-b border-grout py-4">
-						<dt class="font-bold">{h.days}</dt>
-						<dd class:list={[h.time === "Closed" ? "text-chrome" : ""]}>{h.time}</dd>
-					</div>
-				))}
-			</dl>
+			<dl id="hours" class="mt-10 max-w-md"></dl>
 			<p class="mt-6 max-w-[52ch] leading-relaxed text-chrome">
 				We close on a few holidays each year. The assistant knows the dates and won’t offer them.
 			</p>
@@ -147,6 +128,39 @@ const steps = [
 		</div>
 	</footer>
 </Layout>
+
+<script>
+	// Runs in the visitor's browser on every page load, so prices and hours always match the database.
+	import { getServices, getHours } from "../lib/api";
+
+	async function loadSalonData() {
+		const [services, hours] = await Promise.all([getServices(), getHours()]);
+
+		document.getElementById("services")!.innerHTML = services
+			.map(
+				(s) => `
+				<li class="flex items-baseline gap-3 border-b border-grout py-4">
+					<span class="text-lg font-bold">${s.name}</span>
+					<span class="text-sm text-chrome">${s.duration_min} min</span>
+					<span class="flex-1 translate-y-[-4px] border-b border-dotted border-grout" aria-hidden="true"></span>
+					<span class="font-display text-xl font-extrabold text-brass">₹${s.price.toLocaleString("en-IN")}</span>
+				</li>`,
+			)
+			.join("");
+
+		document.getElementById("hours")!.innerHTML = hours
+			.map(
+				(h) => `
+				<div class="flex justify-between border-b border-grout py-4">
+					<dt class="font-bold">${h.days}</dt>
+					<dd class="${h.time === "Closed" ? "text-chrome" : ""}">${h.time}</dd>
+				</div>`,
+			)
+			.join("");
+	}
+
+	loadSalonData();
+</script>
 
 <style>
 	/* mint wall tiles, drawn with two line grids */

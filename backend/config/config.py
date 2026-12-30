@@ -12,8 +12,8 @@ class SalonServiceConfiguration():
             config_data = yaml.safe_load(f)
 
         # from secrets
-        self.TELEGRAM_TOKEN = os.getenv('TELEGRAM_TOKEN')
         self.TG_SECRET = os.getenv("TELEGRAM_SECRET")
+        self.TELEGRAM_TOKEN = os.getenv('TELEGRAM_TOKEN')
         self.REDIS_URL = os.getenv("REDIS_URL")
         self.POSTGRES_URL = os.getenv("POSTGRES_URL")
         self.WEBHOOK_URL = os.getenv("WEBHOOK_URL")
