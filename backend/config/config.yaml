@@ -8,6 +8,7 @@ auth:
 
 frontend:
   frontend_origin: # sites allowed to call the API from a browser (CORS)
+    - https://salon-service.hornbillbytes.workers.dev
     - http://localhost:4321
     - http://127.0.0.1:4321
 
