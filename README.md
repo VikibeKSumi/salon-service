@@ -1,28 +1,32 @@
 # Salon-Service
 
-Salon-Service is a salon service provider with an AI assistant to help you with services. It can create automated bookings, display it, list available services and slots. Users can interact from the telegram messaging platform with the agent and seamlessly get the servicing actions performed. 
+Salon-Service is a full-stack salon service provider with front-end, back-end with agentic solution to help you with customer services. It can create automated bookings, display it, list available services and slots. Users can interact from the telegram messaging platform with the agent and seamlessly get the servicing actions performed. 
 
+
+**Homepage:** [homepage](https://salon-service.hornbillbytes.workers.dev)  
+**owner's page:** [owner's page](https://salon-service.hornbillbytes.workers.dev/owners/login) use test email: `owner@salon.com` password: `<test-password>`  
+**Backend api:** [api link](https://salon-service-48tm.onrender.com/)  
 **Join telegram bot:** [bot link](https://t.me/salon_service_bot) or serach `@salon_service_bot` in telegram app
 
 ## Features
-- **Webhook**: Telegram calls the app on each message; requests are verified with a secret header and deduplicated in Redis
-- **Systems interaction**: Multiple APIs interaction. Postgres, redis, telegram, llm, fastapi
-- **Agentic service**:
-- **Obserability**:
-- **local and production separation**:
-- **Frontend-backend interaction**:
-- **Authentication**:
-
+- **Webhook:** Telegram calls the app on each message; requests are verified with a secret header and deduplicated in Redis
+- **Systems interaction:** Multiple APIs interaction. Postgres, redis, telegram, llm, fastapi
+- **Front-end:**
+- **Back-end:** Authentication
+- **Agentic AI:**
+- **Observability:**
+- **local and production environment:**
+- **Monorepo:**
 
 ## Tool stack
 - Python
+- Astro
 - LangChain
 - LangGraph
 - LangSmith
 - Fast API/REST API
 - GCP
-- Redis
-- Postgres
+- Deployment : Render, Cloudflare, Neon(Postgres), Upstash(Redis)
 - Docker
 - OpenAI
 
@@ -48,11 +52,8 @@ Salon-Service is a salon service provider with an AI assistant to help you with 
 - the email step not sending anything
 
 ## Roadmap
-- Owner side endpoints 
-- Integrate with frontend over the api
 - Locust load testing
 - Unit testing
 - Booking reminder
 
-**started - 30/10/2026**
 
