@@ -77,7 +77,7 @@ app.include_router(telegram_router)
 app.include_router(auth_router)
 app.include_router(owner_router)
 app.include_router(public_router)
-@app.get("/")
+@app.get("/health")
 def home():
     return {
         "Status": "Home Running"
