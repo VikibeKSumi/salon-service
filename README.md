@@ -4,7 +4,7 @@ Salon-Service is a full-stack salon service provider with front-end, back-end wi
 
 
 **Homepage:** [homepage](https://salon-service.hornbillbytes.workers.dev)  
-**owner's page:** [owner's page](https://salon-service.hornbillbytes.workers.dev/owners/login) use test email: `owner@salon.com` password: `<test-password>`  
+**owner's page:** [owner's page](https://salon-service.hornbillbytes.workers.dev/owner/login) use test email: `owner@salon.com` password: `<test-password>`  
 **Backend api:** [api link](https://salon-service-48tm.onrender.com/)  
 **Join telegram bot:** [bot link](https://t.me/salon_service_bot) or serach `@salon_service_bot` in telegram app
 
@@ -15,7 +15,7 @@ Salon-Service is a full-stack salon service provider with front-end, back-end wi
 - **Back-end:** Authentication
 - **Agentic AI:**
 - **Observability:**
-- **local and production environment:**
+- **Local and production environment:**
 - **Monorepo:**
 
 ## Tool stack
